@@ -117,63 +117,22 @@ class AbsenceService {
 
   // Helper method to check if two absence periods overlap or are adjacent
   isOverlappingOrAdjacent(existingAbsence, newStartDate, newEndDate, newStartSlot, newEndSlot) {
-    const slotOrder = { 'ouverture': 1, 'fermeture': 2 };
+    const existingStart = this.slotIndex(existingAbsence.start_date, existingAbsence.start_slot);
+    const existingEnd = this.slotIndex(existingAbsence.end_date, existingAbsence.end_slot);
+    const newStart = this.slotIndex(newStartDate, newStartSlot);
+    const newEnd = this.slotIndex(newEndDate, newEndSlot);
 
-    // Convert dates for comparison
-    const existingStart = existingAbsence.start_date;
-    const existingEnd = existingAbsence.end_date;
+    // Two periods touch when one starts on the half-day right after the other ends
+    return newStart <= existingEnd + 1 && existingStart <= newEnd + 1;
+  }
 
-    // Case 1: Direct overlap (dates intersect)
-    if (!(newEndDate < existingStart || newStartDate > existingEnd)) {
-      return true; // Any overlap
+  // Position of a half-day on a single timeline: two slots per day, ouverture before fermeture
+  slotIndex(date, slot) {
+    if (slot !== 'ouverture' && slot !== 'fermeture') {
+      throw new Error(`Invalid slot: ${slot}`);
     }
-
-    // Case 2: Adjacent periods on the same day
-    if (newEndDate === existingStart && newStartDate === newEndDate) {
-      // Same day: check if new period ends where existing starts
-      const newEndSlotOrder = slotOrder[newEndSlot];
-      const existingStartSlotOrder = slotOrder[existingAbsence.start_slot];
-      return newEndSlotOrder === existingStartSlotOrder - 1; // Adjacent slots
-    }
-
-    if (newStartDate === existingEnd && existingStart === existingEnd) {
-      // Same day: check if existing period ends where new starts
-      const existingEndSlotOrder = slotOrder[existingAbsence.end_slot];
-      const newStartSlotOrder = slotOrder[newStartSlot];
-      return existingEndSlotOrder === newStartSlotOrder - 1; // Adjacent slots
-    }
-
-    // Case 3: Adjacent periods on consecutive days
-    const newStartDateObj = new Date(newStartDate);
-    const newEndDateObj = new Date(newEndDate);
-    const existingStartObj = new Date(existingStart);
-    const existingEndObj = new Date(existingEnd);
-
-    // Check if periods are on consecutive days
-    const oneDayMs = 24 * 60 * 60 * 1000;
-    
-    // New period ends day before existing starts
-    if (Math.abs(existingStartObj - newEndDateObj) === oneDayMs) {
-      // For consecutive full days, any adjacent days should merge
-      if (newEndSlot === 'fermeture' && existingAbsence.start_slot === 'ouverture') {
-        return true;
-      }
-      // Also merge if it's touching the next day
-      return newEndSlot === 'fermeture' || existingAbsence.start_slot === 'ouverture';
-    }
-
-    // Existing period ends day before new starts  
-    if (Math.abs(newStartDateObj - existingEndObj) === oneDayMs) {
-      // For consecutive full days, any adjacent days should merge
-      if (existingAbsence.end_slot === 'fermeture' && newStartSlot === 'ouverture') {
-        return true;
-      }
-      // Also merge if it's touching the previous day
-      return existingAbsence.end_slot === 'fermeture' || newStartSlot === 'ouverture';
-    }
-
-    // No adjacency or overlap
-    return false;
+    const dayNumber = Date.parse(date) / (24 * 60 * 60 * 1000); // 'YYYY-MM-DD' parses as UTC midnight
+    return dayNumber * 2 + (slot === 'fermeture' ? 1 : 0);
   }
 
   // Helper method to merge two absence periods
