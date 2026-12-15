@@ -5,7 +5,7 @@ class AbsenceService {
     this.db = database;
     // Convert callback-based methods to promise-based
     // Note: getAllAbsences needs special handling due to optional parameter
-    this.addAbsence = promisify(this.db.addAbsence.bind(this.db));
+    this.replaceAbsences = promisify(this.db.replaceAbsences.bind(this.db));
     this.deleteAbsence = promisify(this.db.deleteAbsence.bind(this.db));
     this.getAbsencesForDateRange = promisify(this.db.getAbsencesForDateRange.bind(this.db));
     this.isMemberAbsentForSlot = promisify(this.db.isMemberAbsentForSlot.bind(this.db));
@@ -31,6 +31,10 @@ class AbsenceService {
         throw new Error('Start date must be before or equal to end date');
       }
 
+      // Validate slots (slotIndex throws on anything but ouverture/fermeture)
+      this.slotIndex(startDate, startSlot);
+      this.slotIndex(endDate, endSlot);
+
       // Validate slot configuration for same-day absences
       if (startDate === endDate && startSlot === 'fermeture' && endSlot === 'ouverture') {
         throw new Error('Invalid slot configuration: cannot start at closing and end at opening on the same day');
@@ -49,21 +53,15 @@ class AbsenceService {
         endSlot
       );
 
-      // Delete overlapping absences
-      for (const absenceId of overlappingIds) {
-        await this.deleteAbsence(absenceId);
-      }
-
-      // Create the new merged absence
-      const absence = await this.addAbsence(
-        memberId, 
-        mergedPeriod.startDate, 
-        mergedPeriod.endDate, 
-        mergedPeriod.startSlot, 
+      // Replace the overlapping absences with the merged one, atomically
+      return await this.replaceAbsences(
+        overlappingIds,
+        memberId,
+        mergedPeriod.startDate,
+        mergedPeriod.endDate,
+        mergedPeriod.startSlot,
         mergedPeriod.endSlot
       );
-      
-      return absence;
     } catch (error) {
       throw new Error(`Failed to create absence: ${error.message}`);
     }
