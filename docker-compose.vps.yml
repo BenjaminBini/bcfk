@@ -1,0 +1,6 @@
+# VPS-only settings, installed as docker-compose.override.yml by the deploy workflow.
+# The app is reached through nginx-proxy-manager, so it listens on the Docker bridge only.
+services:
+  bcfk:
+    ports: !override
+      - "172.17.0.1:3001:3001"
