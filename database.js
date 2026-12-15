@@ -324,6 +324,40 @@ class Database {
     this.db.run('DELETE FROM absences WHERE id = ?', [id], callback);
   }
 
+  // Delete the given absences and insert one absence in a single transaction:
+  // either everything is applied or nothing is.
+  replaceAbsences(idsToDelete, memberId, startDate, endDate, startSlot, endSlot, callback) {
+    const db = this.db;
+    let failure = null;
+    const keepFirstError = (err) => { failure = failure || err; };
+
+    db.serialize(() => {
+      db.run('BEGIN TRANSACTION', keepFirstError);
+      for (const id of idsToDelete) {
+        db.run('DELETE FROM absences WHERE id = ?', [id], keepFirstError);
+      }
+      db.run(
+        'INSERT INTO absences (member_id, start_date, end_date, start_slot, end_slot) VALUES (?, ?, ?, ?, ?)',
+        [memberId, startDate, endDate, startSlot, endSlot],
+        function(err) {
+          keepFirstError(err);
+          if (failure) {
+            return db.run('ROLLBACK', () => callback(failure));
+          }
+          const absence = {
+            id: this.lastID,
+            member_id: memberId,
+            start_date: startDate,
+            end_date: endDate,
+            start_slot: startSlot,
+            end_slot: endSlot
+          };
+          db.run('COMMIT', (commitErr) => callback(commitErr, absence));
+        }
+      );
+    });
+  }
+
   getAbsencesForDateRange(startDate, endDate, callback) {
     this.db.all(`
       SELECT a.*, m.first_name, m.last_name,
