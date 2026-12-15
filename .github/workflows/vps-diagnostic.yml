@@ -8,22 +8,17 @@ jobs:
   diagnostic:
     runs-on: ubuntu-latest
     steps:
-    - name: Inspect deployment layout (read-only)
+    - name: Inspect running bcfk container config (read-only)
       uses: appleboy/ssh-action@v0.1.5
       with:
         host: ${{ secrets.VPS_HOST }}
         username: ${{ secrets.VPS_USERNAME }}
         key: ${{ secrets.VPS_SSH_KEY }}
         script: |
-          echo "== user"; id; echo "home=$HOME"
-          echo "== /data"; ls -la /data 2>&1 | head -30
-          echo "== /data/bcfk"; ls -la /data/bcfk 2>&1 | head -40
-          echo "== containers"; docker ps --format '{{.Names}} | {{.Image}} | {{.Ports}} | {{.Status}}'
-          echo "== compose projects"; docker compose ls 2>&1
-          C=$(docker ps -q -f name=bcfk | head -1)
-          echo "== bcfk container labels"
-          docker inspect "$C" --format '{{range $k, $v := .Config.Labels}}{{$k}}={{$v}}{{"\n"}}{{end}}' | grep -i -E 'compose|coolify|traefik|dokploy' | head -40
-          echo "== mounts"; docker inspect "$C" --format '{{range .Mounts}}{{.Type}} {{.Name}} {{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
-          echo "== networks"; docker inspect "$C" --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'
-          echo "== restart"; docker inspect "$C" --format '{{.HostConfig.RestartPolicy.Name}} created={{.Created}} image={{.Config.Image}}'
-          echo "== volumes"; docker volume ls | grep -i -E 'bcfk|data' | head
+          C=$(docker ps -q -f name=bcfk-bcfk-1)
+          echo "== port bindings"; docker inspect "$C" --format '{{json .HostConfig.PortBindings}}'
+          echo "== env names"; docker inspect "$C" --format '{{range .Config.Env}}{{println .}}{{end}}' | cut -d= -f1
+          echo "== env NODE_ENV/HOST/PORT"; docker inspect "$C" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -E '^(NODE_ENV|HOST|PORT)='
+          echo "== extra hosts / network mode / log"; docker inspect "$C" --format '{{json .HostConfig.ExtraHosts}} {{.HostConfig.NetworkMode}} {{.HostConfig.LogConfig.Type}}'
+          echo "== sibling override (re-start), secrets filtered"; grep -v -i -E 'key|secret|password|token|pass' /data/re-start/docker-compose.override.yml 2>&1 | head -30
+          echo "== disk"; df -h / | tail -1
